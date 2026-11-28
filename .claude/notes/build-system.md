@@ -42,6 +42,12 @@ generators. When working in an existing tree rather than a preset one, read its
 
 ## `scripts/build.bat` pins the VS install per build tree
 
+Superseded: `scripts/vs-env.bat` now picks the install (`VS_INSTALL_PATH`, `VS_VERSION`, a
+developer prompt, the install an existing tree's cached `CMAKE_CXX_COMPILER` lives under, or
+the newest), and sets `VCPKG_VISUAL_STUDIO_PATH` so vcpkg builds the ports with that same
+install. `build\.vsinstall` is no longer read or written; the cached compiler already
+records the install, including for trees older than the marker. The history below is why.
+
 It used to pick the compiler with `vswhere -latest` on every run. On a machine with more
 than one Visual Studio installed, that could select a different VS than an existing build
 tree was configured with, and the mismatched STL headers would fail every translation unit
@@ -122,8 +128,8 @@ vcpkg, which does not have this project's packages. Because `CMakePresets.json` 
 `$env{VCPKG_ROOT}` when the preset runs - i.e. after vcvars - `cmake --preset release`
 picks up the wrong toolchain file.
 
-`scripts/build.bat` guards against this explicitly, snapshotting the value into
-`PROJECT_VCPKG_ROOT` before calling vcvars. Anyone invoking the presets by hand has to do
+`scripts/vs-env.bat` guards against this explicitly, putting the caller's value back after
+calling vcvars. Anyone invoking the presets by hand has to do
 the same: capture `VCPKG_ROOT` first, then set it back after loading MSVC.
 
 An already-configured tree hides the problem, since the cached toolchain wins and the

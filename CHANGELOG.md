@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- `scripts\build.bat` can build with any installed Visual Studio. The new
+  `scripts\vs-env.bat` lists the installs that have the C++ x64 tools and uses
+  `VS_INSTALL_PATH` (an installation folder), `VS_VERSION` (`17` for Visual Studio 2022, `18`
+  for Visual Studio 2026), the x64 developer prompt it was started from, the install an
+  existing build tree was configured with, or else the newest install.
+
+### Fixed
+- On a machine with more than one Visual Studio, `scripts\build.bat` could compile the
+  project with a different install than vcpkg used for the dependencies, which then failed to
+  link (`unresolved external symbol __std_rotate`). vcpkg is now pointed at the same install
+  through `VCPKG_VISUAL_STUDIO_PATH`. The `build\.vsinstall` marker is gone: a tree's own
+  cached compiler records its install, including for trees older than the marker.
+- `scripts\build.bat` configured the install prefix as `C:\Program Files (x86)\...`, because
+  CMake chooses the default before it knows the Ninja build is 64-bit. It is now
+  `C:\Program Files\dynamic-neural-field-composer`, where installs made with the Visual
+  Studio generator went; `DNF_COMPOSER_INSTALL_PREFIX` overrides it.
+- `scripts\install.bat` always exited with 0: it ignored a failed install, and when it was not
+  elevated it returned as soon as the UAC prompt opened. It now waits for the elevated install
+  and exits with its code, fails when the prompt is declined, stops before prompting when a
+  selected tree has not been built, and fails instead of prompting under `CI`. It installs
+  with `cmake --install` and the cmake that configured the tree, so it no longer needs the
+  compiler environment that `cmake --build --target install` did.
+
 ## [3.0.1] - 2026-11-27
 
 ### Fixed
