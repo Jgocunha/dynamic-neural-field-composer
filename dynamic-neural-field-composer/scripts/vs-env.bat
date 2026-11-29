@@ -48,12 +48,9 @@ for /f "usebackq tokens=1,* delims=: " %%A in (`"!VSWHERE!" %REQUIRES% -sort -fo
         )
     )
 )
-if "%COUNT%"=="0" (
-    echo   none
-    echo ERROR: no Visual Studio has the C++ x64 tools. Add the "Desktop development with C++"
-    echo   workload in the Visual Studio Installer.
-    exit /b 1
-)
+:: vswhere leaves out Preview installs, so an empty list only stops the script below, when
+:: nothing selects an install explicitly.
+if "%COUNT%"=="0" echo   none
 
 set "CHOSEN="
 set "SOURCE="
@@ -106,6 +103,11 @@ if not defined CHOSEN if defined PINNED (
 if not defined CHOSEN (
     for /f "usebackq tokens=*" %%I in (`"!VSWHERE!" -latest %REQUIRES% -property installationPath`) do set "CHOSEN=%%I"
     set "SOURCE=the newest install"
+)
+if not defined CHOSEN (
+    echo ERROR: no Visual Studio has the C++ x64 tools. Add the "Desktop development with C++"
+    echo   workload in the Visual Studio Installer, or set VS_INSTALL_PATH to a Preview install.
+    exit /b 1
 )
 if not exist "!CHOSEN!\VC\Auxiliary\Build\vcvars64.bat" (
     echo ERROR: "!CHOSEN!" ^(from !SOURCE!^) is not a Visual Studio install with the C++ x64 tools.
