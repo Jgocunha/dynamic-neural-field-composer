@@ -26,7 +26,9 @@ All notable changes to this project will be documented in this file.
   and exits with its code, fails when the prompt is declined, stops before prompting when a
   selected tree has not been built, and fails instead of prompting under `CI`. It installs
   with `cmake --install` and the cmake that configured the tree, so it no longer needs the
-  compiler environment that `cmake --build --target install` did.
+  compiler environment that `cmake --build --target install` did. It only asks for
+  administrator rights when it cannot write to the install folder (or `DESTDIR`), so a
+  prefix of your own installs directly, also under `CI`.
 
 ## [3.0.1] - 2026-11-27
 

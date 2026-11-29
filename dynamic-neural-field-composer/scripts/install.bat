@@ -42,14 +42,35 @@ for %%T in (%TREES%) do (
     )
 )
 
-:: The default install prefix is under Program Files, which needs administrator rights.
+:: Administrator rights are only needed when an install folder cannot be written, as with
+:: the default under Program Files; a prefix (or DESTDIR) of your own installs directly.
 fltmc >nul 2>&1
-if errorlevel 1 goto :elevate
+if not errorlevel 1 goto :install
+for %%T in (%TREES%) do (
+    call :check_writable "%PROJECT_ROOT%\build\%%T"
+    if errorlevel 1 goto :elevate
+)
 
+:install
 for %%T in (%TREES%) do (
     call :install_tree "%PROJECT_ROOT%\build\%%T"
     if errorlevel 1 exit /b 1
 )
+exit /b 0
+
+:: Succeeds when this process can write where the tree installs: DESTDIR when it is set,
+:: else the tree's CMAKE_INSTALL_PREFIX, created first if missing.
+:check_writable
+set "TREE=%~1"
+set "TARGET="
+for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /c:"CMAKE_INSTALL_PREFIX:" "!TREE!\CMakeCache.txt"`) do set "TARGET=%%B"
+if defined DESTDIR set "TARGET=!DESTDIR!"
+if not defined TARGET exit /b 1
+set "TARGET=!TARGET:/=\!"
+if not exist "!TARGET!\" mkdir "!TARGET!" >nul 2>&1
+set "PROBE=!TARGET!\.install-write-test-%RANDOM%"
+(type nul >"!PROBE!") >nul 2>&1 || exit /b 1
+del "!PROBE!" >nul 2>&1
 exit /b 0
 
 :: Installs one tree with the cmake that configured it, which is not necessarily the one

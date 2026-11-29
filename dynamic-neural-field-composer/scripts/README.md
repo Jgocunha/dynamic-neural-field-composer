@@ -103,4 +103,4 @@ scripts\install.bat
 
 Installs both Release and Debug configurations from `build\x64-release\` and `build\x64-debug\` with `cmake --install`, to the prefix `build.bat` configured (`C:\Program Files\dynamic-neural-field-composer` by default). Pass `release` or `debug` to install only that configuration -- matches whichever configuration(s) `build.bat` was given. It stops before asking for anything if a selected tree has not been built.
 
-If not running as administrator, it asks for elevation through UAC, runs the install in the elevated window, and waits for it, so its exit code is the install's: non-zero if the install failed or the UAC prompt was declined. Under `CI` it does not prompt and fails instead.
+When it cannot write to the install folder (or to `DESTDIR`, if set) -- as with the default under Program Files -- and is not running as administrator, it asks for elevation through UAC, runs the install in the elevated window, and waits for it, so its exit code is the install's: non-zero if the install failed or the UAC prompt was declined. Under `CI` it does not prompt and fails instead.
