@@ -80,7 +80,7 @@ if defined CHOSEN if not exist "!CHOSEN!\VC\Auxiliary\Build\vcvars64.bat" (
 )
 
 :: The install an existing tree was configured with is the folder above VC\Tools\MSVC in
-:: its cached compiler path.
+:: its cached compiler path, or, for a Visual Studio-generator tree, its generator instance.
 set "PINNED="
 set "PINNED_TREE="
 set "FAILED="
@@ -149,8 +149,23 @@ exit /b 0
 set "TREE=%~f1"
 if not exist "!TREE!\CMakeCache.txt" goto :eof
 set "TREE_CL="
+set "TREE_VS="
 for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /c:"CMAKE_CXX_COMPILER:" "!TREE!\CMakeCache.txt"`) do set "TREE_CL=%%B"
-if not defined TREE_CL goto :eof
+if defined TREE_CL goto :read_tree_cl
+:: The Visual Studio generator caches no CMAKE_CXX_COMPILER; it records the install itself
+:: as CMAKE_GENERATOR_INSTANCE.
+for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /c:"CMAKE_GENERATOR_INSTANCE:" "!TREE!\CMakeCache.txt"`) do set "TREE_VS=%%B"
+if not defined TREE_VS goto :eof
+set "TREE_VS=!TREE_VS:/=\!"
+if "!TREE_VS:~-1!"=="\" set "TREE_VS=!TREE_VS:~0,-1!"
+if not exist "!TREE_VS!\VC\Auxiliary\Build\vcvars64.bat" (
+    echo ERROR: !TREE! was configured with the Visual Studio at !TREE_VS!,
+    echo   which no longer has the C++ x64 tools. Delete !TREE! to reconfigure it.
+    set "FAILED=1"
+    goto :eof
+)
+goto :read_tree_pin
+:read_tree_cl
 set "TREE_CL=!TREE_CL:/=\!"
 if not exist "!TREE_CL!" (
     echo ERROR: !TREE! was configured with !TREE_CL!,
@@ -161,6 +176,7 @@ if not exist "!TREE_CL!" (
 )
 set "TREE_VS=!TREE_CL:\VC\Tools\MSVC\=|!"
 for /f "tokens=1 delims=|" %%V in ("!TREE_VS!") do set "TREE_VS=%%V"
+:read_tree_pin
 if not defined PINNED (
     set "PINNED=!TREE_VS!"
     set "PINNED_TREE=!TREE!"
