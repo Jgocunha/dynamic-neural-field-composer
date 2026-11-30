@@ -44,6 +44,8 @@ This library lets you design, connect, simulate, and visualize DNF architectures
 
 Pre-compiled binaries are available on the [Releases](https://github.com/Jgocunha/dynamic-neural-field-composer/releases/latest) page. Download and run — no build tools or dependencies required. This is the quickest way to start composing and simulating DNF architectures without writing any code. The binaries run on Windows 10 or newer (x64), on Linux with glibc 2.35 or newer (x64: Ubuntu 22.04+, Debian 12+), and on macOS 13.3 or newer (Apple Silicon).
 
+> **Older Linux releases:** the `linux-x64` archives of v2.1.0 to v2.9.4 need glibc 2.38 or newer (Ubuntu 24.04+, Debian 13+). On older systems such as Ubuntu 22.04 they stop at launch with ``version `GLIBC_2.38' not found``. Linux archives from v3.0.1 onward run on glibc 2.35 or newer (Ubuntu 22.04+). To run an older release on an older system, use an Ubuntu 24.04 container.
+
 If you want to build from source, embed the library in your own project, or write custom examples, follow the steps below.
 
 ---
