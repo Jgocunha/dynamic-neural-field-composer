@@ -30,6 +30,12 @@ All notable changes to this project will be documented in this file.
   administrator rights when it cannot write to the install folder (or `DESTDIR`), so a
   prefix of your own installs directly, also under `CI`.
 
+### Documentation
+- The README's Download section now says which Linux releases run where. The `linux-x64`
+  archives of v2.1.0 to v2.9.4 need glibc 2.38 or newer (Ubuntu 24.04+, Debian 13+) and
+  stop at launch on Ubuntu 22.04 with ``version `GLIBC_2.38' not found``; those from v3.0.1
+  onward run on glibc 2.35 or newer (Ubuntu 22.04+).
+
 ## [3.0.1] - 2026-11-27
 
 ### Fixed
