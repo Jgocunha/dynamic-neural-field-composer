@@ -33,15 +33,9 @@ IF NOT DEFINED VCPKG_ROOT (
     )
 )
 
-:: Snapshot VCPKG_ROOT before vcvars. vcvars64.bat overwrites VCPKG_ROOT to point at
-:: Visual Studio's bundled vcpkg, which does not have our packages installed.
-set "PROJECT_VCPKG_ROOT=%VCPKG_ROOT%"
-
 :: Which configuration(s) to build. No argument (or "all") builds both Release and
 :: Debug, matching this script's original behaviour, so existing callers and the wiki
 :: instructions keep working unchanged. "release" or "debug" builds only that one.
-:: Parsed here, before the stale-cache preflight below, so that preflight only inspects
-:: the tree(s) actually selected.
 set "CONFIG=%~1"
 if not defined CONFIG set "CONFIG=all"
 if /i not "%CONFIG%"=="all" if /i not "%CONFIG%"=="release" if /i not "%CONFIG%"=="debug" (
@@ -49,77 +43,34 @@ if /i not "%CONFIG%"=="all" if /i not "%CONFIG%"=="release" if /i not "%CONFIG%"
     exit /b 1
 )
 
-:: Pin the VS install to whichever one last configured this tree. vswhere -latest can
-:: pick a different Visual Studio than an existing build/x64-* tree was configured with;
-:: vcvars then sets INCLUDE/LIB for that newly-"latest" VS while the cached
-:: CMAKE_CXX_COMPILER still points at the old install's cl.exe, so headers and compiler
-:: end up from different VS versions and every translation unit fails with
-:: "STL1001: Unexpected compiler version". A fresh tree has no marker yet, so it falls
-:: through to the vswhere lookup below exactly as before.
-set "VSINSTALL_MARKER=%PROJECT_ROOT%\build\.vsinstall"
-set "VSINSTALL="
-if exist "%VSINSTALL_MARKER%" set /p VSINSTALL=<"%VSINSTALL_MARKER%"
-if defined VSINSTALL if not exist "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat" set "VSINSTALL="
+:: Pick the Visual Studio, load its x64 tools and point vcpkg at the same install, so the
+:: project and its vcpkg ports are compiled by one toolset (see vs-env.bat for how it is
+:: chosen: VS_INSTALL_PATH, VS_VERSION, a developer prompt, or the newest install). A tree
+:: that already exists keeps the install it was configured with -- reusing it with another
+:: one fails with "STL1001: Unexpected compiler version" -- so only the tree(s) selected by
+:: CONFIG are passed in.
+set "TREES="
+if /i not "%CONFIG%"=="debug" set TREES=!TREES! "%PROJECT_ROOT%\build\x64-release"
+if /i not "%CONFIG%"=="release" set TREES=!TREES! "%PROJECT_ROOT%\build\x64-debug"
+call "%SCRIPT_DIR%vs-env.bat" %TREES%
+if errorlevel 1 exit /b 1
 
-:: Load the MSVC x64 toolchain. Ninja needs cl.exe on PATH; locating Visual Studio via
-:: vswhere keeps this version-agnostic (works with whichever VS the machine/runner has).
-if not defined VSINSTALL set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
-if not defined VSINSTALL for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * ^
-    -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 ^
-    -property installationPath`) do set "VSINSTALL=%%i"
-if not defined VSINSTALL ( echo ERROR: Visual Studio with C++ tools not found. & exit /b 1 )
-
-:: A pre-existing build\x64-release or build\x64-debug with no marker was configured by a
-:: build.bat that predates VS pinning (or was configured by hand). Reusing either with the
-:: VSINSTALL just detected above is only safe if that VS is the one CMake's cache already
-:: has recorded -- CACHED_CL uses forward slashes (CMake's own normalization) while
-:: VSINSTALL uses backslashes (vswhere's format), so compare after normalizing VSINSTALL to
-:: match. Only the tree(s) selected by CONFIG are checked.
-if not exist "%VSINSTALL_MARKER%" if /i not "%CONFIG%"=="debug" if exist "%PROJECT_ROOT%\build\x64-release\CMakeCache.txt" (
-    set "CACHED_CL="
-    for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b "CMAKE_CXX_COMPILER:" "%PROJECT_ROOT%\build\x64-release\CMakeCache.txt"`) do set "CACHED_CL=%%B"
-    set "VSINSTALL_FWD=!VSINSTALL:\=/!"
-    echo !CACHED_CL!| findstr /b /i /c:"!VSINSTALL_FWD!" >nul
-    if errorlevel 1 (
-        echo ERROR: build\x64-release was already configured with a different Visual Studio
-        echo   install than the one just detected: !VSINSTALL!
-        echo   Reusing it here would fail with STL1001: Unexpected compiler version.
-        echo   Delete build\x64-release and build\x64-debug for a clean reconfigure, or create
-        echo   build\.vsinstall containing the VS install path that tree was built with, then
-        echo   re-run this script.
-        exit /b 1
+:: Install into the 64-bit Program Files. CMake picks the default prefix before it knows
+:: the target is 64-bit, so with Ninja it would otherwise be "Program Files (x86)".
+:: DNF_COMPOSER_INSTALL_PREFIX overrides it.
+if not defined DNF_COMPOSER_INSTALL_PREFIX (
+    if defined ProgramW6432 (
+        set "DNF_COMPOSER_INSTALL_PREFIX=!ProgramW6432!\dynamic-neural-field-composer"
+    ) else (
+        set "DNF_COMPOSER_INSTALL_PREFIX=!ProgramFiles!\dynamic-neural-field-composer"
     )
 )
-
-if not exist "%VSINSTALL_MARKER%" if /i not "%CONFIG%"=="release" if exist "%PROJECT_ROOT%\build\x64-debug\CMakeCache.txt" (
-    set "CACHED_CL="
-    for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b "CMAKE_CXX_COMPILER:" "%PROJECT_ROOT%\build\x64-debug\CMakeCache.txt"`) do set "CACHED_CL=%%B"
-    set "VSINSTALL_FWD=!VSINSTALL:\=/!"
-    echo !CACHED_CL!| findstr /b /i /c:"!VSINSTALL_FWD!" >nul
-    if errorlevel 1 (
-        echo ERROR: build\x64-debug was already configured with a different Visual Studio
-        echo   install than the one just detected: !VSINSTALL!
-        echo   Reusing it here would fail with STL1001: Unexpected compiler version.
-        echo   Delete build\x64-release and build\x64-debug for a clean reconfigure, or create
-        echo   build\.vsinstall containing the VS install path that tree was built with, then
-        echo   re-run this script.
-        exit /b 1
-    )
-)
-
-call "%VSINSTALL%\VC\Auxiliary\Build\vcvars64.bat"
-if errorlevel 1 ( echo ERROR: failed to initialize MSVC environment. & exit /b 1 )
-
-if not exist "%PROJECT_ROOT%\build" mkdir "%PROJECT_ROOT%\build"
-> "%VSINSTALL_MARKER%" echo !VSINSTALL!
 
 if /i not "%CONFIG%"=="debug" (
-    REM Create build folder
-    if not exist "%PROJECT_ROOT%\build\x64-release" mkdir "%PROJECT_ROOT%\build\x64-release"
-
     REM Run CMake (Release)
     cmake -G Ninja -S "%PROJECT_ROOT%" -B "%PROJECT_ROOT%\build\x64-release" ^
-        -DCMAKE_TOOLCHAIN_FILE="%PROJECT_VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake" ^
+        -DCMAKE_TOOLCHAIN_FILE="!VCPKG_ROOT!/scripts/buildsystems/vcpkg.cmake" ^
+        -DCMAKE_INSTALL_PREFIX="!DNF_COMPOSER_INSTALL_PREFIX!" ^
         -DCMAKE_BUILD_TYPE=Release
     if errorlevel 1 exit /b 1
 
@@ -129,9 +80,6 @@ if /i not "%CONFIG%"=="debug" (
 )
 
 if /i not "%CONFIG%"=="release" (
-    REM Create build folder
-    if not exist "%PROJECT_ROOT%\build\x64-debug" mkdir "%PROJECT_ROOT%\build\x64-debug"
-
     REM Run CMake Debug. CMAKE_MSVC_DEBUG_INFORMATION_FORMAT switches MSVC debug info from
     REM the default /Zi to /Z7, which sccache (see ci.yml) can cache -- /Zi cannot, since
     REM its PDB is written incrementally and shared across translation units. This project
@@ -139,7 +87,8 @@ if /i not "%CONFIG%"=="release" (
     REM on older CMake it is silently ignored and Debug keeps the default /Zi -- harmless,
     REM just without the sccache benefit.
     cmake -G Ninja -S "%PROJECT_ROOT%" -B "%PROJECT_ROOT%\build\x64-debug" ^
-        -DCMAKE_TOOLCHAIN_FILE="%PROJECT_VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake" ^
+        -DCMAKE_TOOLCHAIN_FILE="!VCPKG_ROOT!/scripts/buildsystems/vcpkg.cmake" ^
+        -DCMAKE_INSTALL_PREFIX="!DNF_COMPOSER_INSTALL_PREFIX!" ^
         -DCMAKE_BUILD_TYPE=Debug ^
         -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
     if errorlevel 1 exit /b 1

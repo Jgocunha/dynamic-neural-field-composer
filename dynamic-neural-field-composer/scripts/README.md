@@ -67,7 +67,19 @@ scripts\build.bat
 
 Configures and builds both Release and Debug configurations with Ninja and the MSVC toolchain. Output lands in `build\x64-release\` and `build\x64-debug\`. Pass `release` or `debug` as the first argument to build only that configuration; with no argument it builds both.
 
-On a machine with more than one Visual Studio installed, the script pins the VS install it uses to `build\.vsinstall` so a reused tree can't silently pick up a different VS on a later run (which would fail with `STL1001: Unexpected compiler version`). If you have an existing `build\x64-release\` from **before** this pinning existed, the script detects the mismatch instead of guessing: delete `build\x64-release\` and `build\x64-debug\` for a clean reconfigure, or create `build\.vsinstall` yourself containing the VS install path (e.g. `C:\Program Files\Microsoft Visual Studio\2022\Community`) that tree was originally built with.
+The compiler comes from [`vs-env.bat`](vs-env.bat), which lists the Visual Studio installs that have the C++ x64 tools and uses, first match wins:
+
+1. `VS_INSTALL_PATH` (or `VCPKG_VISUAL_STUDIO_PATH`), an installation folder: `set "VS_INSTALL_PATH=C:\Program Files\Microsoft Visual Studio\2022\Community"`
+2. `VS_VERSION`, a major version: `set VS_VERSION=17` for Visual Studio 2022, `18` for Visual Studio 2026
+3. the x64 developer prompt the script was started from
+4. the install an existing `build\x64-release\` or `build\x64-debug\` was configured with
+5. the newest install
+
+It also sets `VCPKG_VISUAL_STUDIO_PATH`, so vcpkg builds the dependencies with the same install. Without that, vcpkg uses the newest Visual Studio on the machine, and a project built by an older one fails to link them (`unresolved external symbol __std_...`).
+
+A build tree keeps the install it was configured with, since reusing it with another fails with `STL1001: Unexpected compiler version`. Selecting a different one stops with the tree to delete.
+
+The library is installed to `C:\Program Files\dynamic-neural-field-composer` unless `DNF_COMPOSER_INSTALL_PREFIX` names another folder.
 
 ---
 
@@ -89,4 +101,6 @@ Detects the OS and runs `cmake --install` on `build/linux-release/` (Linux) or `
 scripts\install.bat
 ```
 
-Installs both Release and Debug configurations from `build\x64-release\` and `build\x64-debug\`. Auto-elevates via UAC if not running as administrator. Pass `release` or `debug` to install only that configuration -- matches whichever configuration(s) `build.bat` was given.
+Installs both Release and Debug configurations from `build\x64-release\` and `build\x64-debug\` with `cmake --install`, to the prefix `build.bat` configured (`C:\Program Files\dynamic-neural-field-composer` by default). Pass `release` or `debug` to install only that configuration -- matches whichever configuration(s) `build.bat` was given. It stops before asking for anything if a selected tree has not been built.
+
+When it cannot write to the install folder (or to `DESTDIR`, if set) -- as with the default under Program Files -- and is not running as administrator, it asks for elevation through UAC, runs the install in the elevated window, and waits for it, so its exit code is the install's: non-zero if the install failed or the UAC prompt was declined. Under `CI` it does not prompt and fails instead.
